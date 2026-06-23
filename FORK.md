@@ -22,9 +22,9 @@ Keep one section per fork commit, oldest first, in the order shown by `git log -
 
 ## Fork workflow
 
-**What** — [AGENTS.md](AGENTS.md) directs agents to work on `fork`, fold fixes into their feature commits and verify the published branch.
+**What** — [AGENTS.md](AGENTS.md) directs agents to keep drafts local while the approach is open, fold fixes into their feature commits and automatically push and verify completed work on `fork`.
 
-**Why** — Each feature can be reviewed, rebased or dropped independently.
+**Why** — The user can settle design choices before publication without having to request a push for every finished change.
 
 ## Recording controls
 
