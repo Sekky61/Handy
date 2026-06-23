@@ -2,6 +2,17 @@
 
 This file provides guidance to AI coding assistants working with code in this repository.
 
+## Repository and Fork Workflow
+
+This checkout is maintained through the `fork` branch on the personal fork:
+
+- Work on branch `fork`, not on temporary `t3code/*` or upstream branches.
+- `origin` points to `git@github.com:Sekky61/Handy.git`; push completed changes to `origin/fork`.
+- Read [FORK.md](FORK.md) and follow [sync-upstream](.agents/skills/sync-upstream/SKILL.md) for fork changes and upstream syncs. Keep the log current with one short entry per change explaining what and why, without commit IDs.
+- Requests to change Handy here apply to the repository. Treat live settings, running services and installation as separate targets that require a request for local changes.
+- The repository's Nix flake builds Handy from `self`; there is no separate `handy` flake input. Therefore `nix flake update handy` is expected to do nothing. To test a change, use the checked-out `fork` branch directly (for example, `nix build .#handy`).
+- Before editing, record the remote fork tip and check for divergence. Before pushing, verify the remote still matches that baseline. After pushing, verify the remote matches `HEAD`.
+
 ## Development Commands
 
 **Prerequisites:**
@@ -244,3 +255,13 @@ See the [Troubleshooting](README.md#troubleshooting) section in README.md.
 - **Full contributor workflow:** [CONTRIBUTING.md](CONTRIBUTING.md).
 
 **Commits:** Use conventional commit prefixes (`feat:`, `fix:`, `docs:`, `refactor:`, `chore:`). Focus the message on _why_, not _what_.
+
+---
+
+# Fork-specific notes
+
+- Think about future conflicts and architecture changes in a way that allows for easy upstream sync
+- Fork commits are feature units: each fork-only feature should normally be represented by a single commit on top of upstream.
+- Before committing fork-only changes, check whether the touched files already belong to an existing fork commit, for example with `git log --oneline upstream/main..HEAD -- <changed-files>`.
+- Small fixes, follow-ups, documentation tweaks, and conflict-resolution improvements for an existing fork feature must be amended/squashed into that feature's commit, not left as a second commit.
+- If a fix needs independent testing, it may temporarily be a top-of-branch fixup commit. After the user tests and explicitly approves it — or asks to "save" the approved change — amend/squash it into the original feature commit instead of leaving a separate follow-up commit.
