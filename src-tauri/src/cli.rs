@@ -1,6 +1,22 @@
 use clap::Parser;
 use std::path::PathBuf;
 
+impl CliArgs {
+    /// At startup the recorder is idle, so both start and toggle mean start.
+    /// Return the post-processing choice, or None if no recording should start.
+    pub(crate) fn cold_start_recording(&self) -> Option<bool> {
+        if self.cancel || self.stop_recording {
+            None
+        } else if self.start_recording || self.toggle_recording {
+            Some(self.post_process)
+        } else if self.toggle_post_process || self.toggle_transcription {
+            Some(self.toggle_post_process)
+        } else {
+            None
+        }
+    }
+}
+
 #[derive(Parser, Debug, Clone, Default)]
 #[command(name = "handy", about = "Handy - Speech to Text")]
 pub struct CliArgs {
@@ -12,13 +28,27 @@ pub struct CliArgs {
     #[arg(long)]
     pub no_tray: bool,
 
-    /// Toggle transcription on/off (sent to the running instance, or starts
-    /// recording once Handy has launched)
+    /// Start recording if idle, launching Handy if necessary
+    #[arg(long)]
+    pub start_recording: bool,
+
+    /// Stop the active recording if one is running (sent to running instance)
+    #[arg(long)]
+    pub stop_recording: bool,
+
+    /// Toggle recording, or start recording once Handy has launched
+    #[arg(long)]
+    pub toggle_recording: bool,
+
+    /// Apply AI post-processing to start/toggle recording commands
+    #[arg(long)]
+    pub post_process: bool,
+
+    /// Toggle transcription on/off (legacy alias for --toggle-recording)
     #[arg(long)]
     pub toggle_transcription: bool,
 
-    /// Toggle transcription with post-processing on/off (sent to the running
-    /// instance, or starts recording once Handy has launched)
+    /// Toggle transcription with post-processing on/off (legacy alias for --toggle-recording --post-process)
     #[arg(long)]
     pub toggle_post_process: bool,
 

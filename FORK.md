@@ -28,9 +28,9 @@ Keep one section per fork commit, oldest first, in the order shown by `git log -
 
 ## Recording controls
 
-**What** — The CLI provides separate `--start-recording` and `--stop-recording` commands alongside the toggle.
+**What** — The CLI provides separate `--start-recording` and `--stop-recording` commands alongside the toggle. Start and toggle also work when Handy launches.
 
-**Why** — Repeated shortcut events should leave recording in the requested state.
+**Why** — The first shortcut press should work even if Handy is closed, and repeated start or stop events should leave recording in the requested state.
 
 ## Rust editor support
 
