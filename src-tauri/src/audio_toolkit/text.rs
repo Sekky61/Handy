@@ -317,6 +317,7 @@ fn gated_filler_words_for_language(lang: &str) -> &'static [&'static str] {
 
     match base_lang {
         "en" => &["um", "ah", "eh"],
+        "cs" => &["eh"],
         "de" => &["äh", "ähm"],
         "fr" => &["euh"],
         _ => &[],
