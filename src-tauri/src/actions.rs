@@ -182,7 +182,18 @@ fn is_blank_transcription(transcription: &str) -> bool {
     transcription.trim().is_empty()
 }
 
-fn non_blank_post_processed_text(result: PostProcessResult) -> Option<PostProcessResult> {
+fn non_blank_post_processed_text(mut result: PostProcessResult) -> Option<PostProcessResult> {
+    // Dictation is pasted into the focused field, where a line break can
+    // submit a form or send a message. Keep the model's words, but make its
+    // output a single paragraph before it reaches the paste path.
+    result.text = result
+        .text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+
     if is_blank_transcription(&result.text) {
         warn!(
             "Post-processing returned an empty response. Falling back to original transcription."
