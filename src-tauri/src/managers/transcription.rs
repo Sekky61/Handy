@@ -2147,6 +2147,7 @@ mod tests {
         let settings = AppSettings {
             app_language: "en".to_string(),
             selected_language: "pt-BR".to_string(),
+            filler_word_removal_enabled: true,
             ..Default::default()
         };
         let supported = languages(&["en", "pt"]);
@@ -2193,6 +2194,7 @@ mod tests {
     fn auto_language_without_detection_skips_gated_filler_removal() {
         let settings = AppSettings {
             selected_language: "auto".to_string(),
+            filler_word_removal_enabled: true,
             ..Default::default()
         };
         let evidence = resolve_output_language_evidence(
@@ -2221,6 +2223,7 @@ mod tests {
     fn unknown_evidence_with_confident_text_detection_removes_gated_fillers() {
         let settings = AppSettings {
             selected_language: "auto".to_string(),
+            filler_word_removal_enabled: true,
             ..Default::default()
         };
 
@@ -2243,6 +2246,7 @@ mod tests {
     fn unknown_evidence_with_portuguese_text_preserves_um() {
         let settings = AppSettings {
             selected_language: "auto".to_string(),
+            filler_word_removal_enabled: true,
             ..Default::default()
         };
 
