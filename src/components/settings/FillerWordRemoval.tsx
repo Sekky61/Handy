@@ -12,7 +12,7 @@ export const FillerWordRemoval: React.FC<FillerWordRemovalProps> = React.memo(
   ({ descriptionMode = "tooltip", grouped = false }) => {
     const { t } = useTranslation();
     const { getSetting, updateSetting, isUpdating } = useSettings();
-    const enabled = getSetting("filler_word_removal_enabled") ?? true;
+    const enabled = getSetting("filler_word_removal_enabled") ?? false;
 
     return (
       <ToggleSwitch
