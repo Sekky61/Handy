@@ -76,7 +76,7 @@ Keep one section per fork commit, oldest first, in the order shown by `git log -
 
 ## Waiting for a recording from the CLI
 
-**What** — `--start-recording --wait` returns the transcript on stdout as text or JSON.
+**What** — `--start-recording --wait` returns the transcript on stdout as text or JSON. Local transcription workers start before CLI parsing so their private flags remain valid.
 
 **Why** — Scripts can consume dictation directly without reading the clipboard.
 
