@@ -2,6 +2,8 @@
   "tray": {
     "settings": "Cài đặt...",
     "checkUpdates": "Kiểm tra cập nhật...",
+    "retryTranscription": "Thử phiên âm lại và sao chép",
+    "retryPostProcess": "Thử xử lý hậu kỳ lại và sao chép",
     "copyLastTranscript": "Sao chép bản chép lời mới nhất",
     "unloadModel": "Dỡ mô hình",
     "model": "Mô hình",

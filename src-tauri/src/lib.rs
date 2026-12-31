@@ -23,20 +23,21 @@ mod paste_tx;
 pub mod portable;
 #[cfg(target_os = "linux")]
 mod primary_selection;
+mod provider_request;
 mod secure_input;
 mod settings;
 mod shortcut;
 mod signal_handle;
-mod system_languages;
 mod stt_client;
 mod stt_settings;
+mod system_languages;
 mod transcription_coordinator;
 mod transcription_hook;
 mod tray;
 mod tray_i18n;
 mod utils;
-pub mod webkit_renderer;
 mod wait_ipc;
+pub mod webkit_renderer;
 
 pub use cli::CliArgs;
 #[cfg(debug_assertions)]
@@ -356,6 +357,12 @@ fn initialize_core_logic(app_handle: &AppHandle) {
                 if settings::update_checks_effectively_enabled(&settings) {
                     show_main_window(app);
                     let _ = app.emit("check-for-updates", ());
+                }
+            }
+            id if id.starts_with("retry_dictation:") => {
+                if let Ok(entry_id) = id["retry_dictation:".len()..].parse() {
+                    app.state::<Arc<TranscriptionJobManager>>()
+                        .retry_from_tray(entry_id);
                 }
             }
             "copy_last_transcript" => {

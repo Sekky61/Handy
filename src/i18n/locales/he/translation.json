@@ -2,6 +2,8 @@
   "tray": {
     "settings": "הגדרות...",
     "checkUpdates": "בדוק עדכונים...",
+    "retryTranscription": "ניסיון תמלול נוסף והעתקה",
+    "retryPostProcess": "ניסיון עיבוד נוסף והעתקה",
     "copyLastTranscript": "העתק את התמלול האחרון",
     "unloadModel": "פרוק מודל",
     "model": "מודל",

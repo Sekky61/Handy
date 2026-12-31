@@ -2,6 +2,8 @@
   "tray": {
     "settings": "Configuració...",
     "checkUpdates": "Comprova si hi ha actualitzacions...",
+    "retryTranscription": "Torna a transcriure i copia",
+    "retryPostProcess": "Repeteix el postprocessament i copia",
     "copyLastTranscript": "Copia l'última transcripció",
     "unloadModel": "Allibera el model de la memòria",
     "model": "Model",

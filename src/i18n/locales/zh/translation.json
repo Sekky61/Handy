@@ -2,6 +2,8 @@
   "tray": {
     "settings": "设置...",
     "checkUpdates": "检查更新...",
+    "retryTranscription": "重试转录并复制",
+    "retryPostProcess": "重试后处理并复制",
     "copyLastTranscript": "复制最新转录",
     "unloadModel": "卸载模型",
     "model": "模型",

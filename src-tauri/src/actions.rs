@@ -9,6 +9,7 @@ use crate::managers::model::ModelManager;
 use crate::managers::transcription::policy::{live_decode, LiveDecode, ModelTraits};
 use crate::managers::transcription::StreamWorkKind;
 use crate::managers::transcription::{Transcription, TranscriptionManager};
+use crate::managers::transcription_jobs::{RetryStage, TranscriptionJobManager, TrayRetry};
 use crate::notices::{self, Notice, NoticeCode, NoticeSource};
 use crate::settings::{
     get_settings, AppSettings, OverlayStyle, SttBackend, APPLE_INTELLIGENCE_PROVIDER_ID,
@@ -205,7 +206,10 @@ fn non_blank_post_processed_text(mut result: PostProcessResult) -> Option<PostPr
     }
 }
 
-async fn complete_unless_cancelled<F, C>(operation: F, is_cancelled: C) -> Option<F::Output>
+pub(crate) async fn complete_unless_cancelled<F, C>(
+    operation: F,
+    is_cancelled: C,
+) -> Option<F::Output>
 where
     F: Future,
     C: Fn() -> bool,
@@ -237,7 +241,11 @@ enum PostProcessOutcome {
     Done(PostProcessResult),
     /// The user asked for it, but it couldn't run or produced nothing, so the
     /// transcript goes out as it is.
-    Failed,
+    Failed(Option<String>),
+}
+
+pub(crate) struct PostProcessFailure {
+    pub detail: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -272,7 +280,7 @@ async fn post_process_transcription(
         Some(provider) => provider,
         None => {
             debug!("Post-processing enabled but no provider is selected");
-            return PostProcessOutcome::Failed;
+            return PostProcessOutcome::Failed(None);
         }
     };
 
@@ -287,14 +295,14 @@ async fn post_process_transcription(
             "Post-processing skipped because provider '{}' has no model configured",
             provider.id
         );
-        return PostProcessOutcome::Failed;
+        return PostProcessOutcome::Failed(None);
     }
 
     let selected_prompt_id = match &settings.post_process_selected_prompt_id {
         Some(id) => id.clone(),
         None => {
             debug!("Post-processing skipped because no prompt is selected");
-            return PostProcessOutcome::Failed;
+            return PostProcessOutcome::Failed(None);
         }
     };
 
@@ -309,13 +317,13 @@ async fn post_process_transcription(
                 "Post-processing skipped because prompt '{}' was not found",
                 selected_prompt_id
             );
-            return PostProcessOutcome::Failed;
+            return PostProcessOutcome::Failed(None);
         }
     };
 
     if prompt.trim().is_empty() {
         debug!("Post-processing skipped because the selected prompt is empty");
-        return PostProcessOutcome::Failed;
+        return PostProcessOutcome::Failed(None);
     }
 
     debug!(
@@ -348,7 +356,7 @@ async fn post_process_transcription(
                     debug!(
                         "Apple Intelligence selected but not currently available on this device"
                     );
-                    return PostProcessOutcome::Failed;
+                    return PostProcessOutcome::Failed(None);
                 }
 
                 let token_limit = model.trim().parse::<i32>().unwrap_or(0);
@@ -360,7 +368,7 @@ async fn post_process_transcription(
                     Ok(result) => {
                         if result.trim().is_empty() {
                             debug!("Apple Intelligence returned an empty response");
-                            PostProcessOutcome::Failed
+                            PostProcessOutcome::Failed(None)
                         } else {
                             let result = strip_invisible_chars(&result);
                             log_post_process_output(&provider.id, &result);
@@ -373,7 +381,7 @@ async fn post_process_transcription(
                     }
                     Err(err) => {
                         error!("Apple Intelligence post-processing failed: {}", err);
-                        PostProcessOutcome::Failed
+                        PostProcessOutcome::Failed(None)
                     }
                 };
             }
@@ -381,7 +389,7 @@ async fn post_process_transcription(
             #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
             {
                 debug!("Apple Intelligence provider selected on unsupported platform");
-                return PostProcessOutcome::Failed;
+                return PostProcessOutcome::Failed(None);
             }
         }
 
@@ -413,7 +421,7 @@ async fn post_process_transcription(
                 let usage = completion.usage;
                 let Some(content) = completion.content else {
                     error!("LLM API response has no content");
-                    return PostProcessOutcome::Failed;
+                    return PostProcessOutcome::Failed(None);
                 };
                 // Parse the JSON response to extract the transcription field
                 let content = strip_think_block(&content);
@@ -430,16 +438,14 @@ async fn post_process_transcription(
                                 result.len()
                             );
                             return PostProcessOutcome::Done(PostProcessResult::with_usage(
-                                result,
-                                usage,
+                                result, usage,
                             ));
                         } else {
                             error!("Structured output response missing 'transcription' field");
                             let result = strip_invisible_chars(content);
                             log_post_process_output(&provider.id, &result);
                             return PostProcessOutcome::Done(PostProcessResult::with_usage(
-                                result,
-                                usage,
+                                result, usage,
                             ));
                         }
                     }
@@ -456,10 +462,17 @@ async fn post_process_transcription(
                     }
                 }
             }
+            Err(e) if !e.format_rejected() => {
+                error!(
+                    "LLM post-processing failed for provider '{}': {}",
+                    provider.id, e.detail
+                );
+                return PostProcessOutcome::Failed(Some(e.detail));
+            }
             Err(e) => {
                 warn!(
-                    "Structured output failed for provider '{}': {}. Falling back to legacy mode.",
-                    provider.id, e
+                    "Structured output rejected by provider '{}': {}. Falling back to legacy mode.",
+                    provider.id, e.detail
                 );
                 // Fall through to legacy mode below
             }
@@ -482,7 +495,7 @@ async fn post_process_transcription(
         Ok(completion) => {
             let Some(content) = completion.content else {
                 error!("LLM API response has no content");
-                return PostProcessOutcome::Failed;
+                return PostProcessOutcome::Failed(None);
             };
             let content = strip_invisible_chars(strip_think_block(&content));
             log_post_process_output(&provider.id, &content);
@@ -491,18 +504,15 @@ async fn post_process_transcription(
                 provider.id,
                 content.len()
             );
-            PostProcessOutcome::Done(PostProcessResult::with_usage(
-                content,
-                completion.usage,
-            ))
+            PostProcessOutcome::Done(PostProcessResult::with_usage(content, completion.usage))
         }
         Err(e) => {
             error!(
                 "LLM post-processing failed for provider '{}': {}. Falling back to original transcription.",
                 provider.id,
-                e
+                e.detail
             );
-            PostProcessOutcome::Failed
+            PostProcessOutcome::Failed(Some(e.detail))
         }
     }
 }
@@ -512,7 +522,7 @@ pub(crate) struct ProcessedTranscription {
     pub post_processed_text: Option<String>,
     pub post_process_prompt: Option<String>,
     /// `final_text` is the bare transcript because post-processing failed.
-    pub post_process_failed: bool,
+    pub post_process_failure: Option<PostProcessFailure>,
     pub post_process_duration_ms: Option<i64>,
     pub post_process_prompt_tokens: Option<i64>,
     pub post_process_completion_tokens: Option<i64>,
@@ -528,7 +538,7 @@ pub(crate) async fn process_transcription_output(
     let mut final_text = transcription.to_string();
     let mut post_processed_text: Option<String> = None;
     let mut post_process_prompt: Option<String> = None;
-    let mut post_process_failed = false;
+    let mut post_process_failure = None;
     let mut post_process_duration_ms = None;
     let mut post_process_prompt_tokens = None;
     let mut post_process_completion_tokens = None;
@@ -544,20 +554,22 @@ pub(crate) async fn process_transcription_output(
         .await
         {
             Ok(PostProcessOutcome::Done(text)) => non_blank_post_processed_text(text)
-                .map_or(PostProcessOutcome::Failed, PostProcessOutcome::Done),
+                .map_or(PostProcessOutcome::Failed(None), PostProcessOutcome::Done),
             Ok(outcome) => outcome,
             Err(_) => {
                 warn!(
                     "Post-processing timed out after {:?}; pasting the original transcription",
                     POST_PROCESS_TIMEOUT
                 );
-                PostProcessOutcome::Failed
+                PostProcessOutcome::Failed(None)
             }
         };
         post_process_duration_ms = Some(post_process_time.elapsed().as_millis() as i64);
         match outcome {
             PostProcessOutcome::Skipped => {}
-            PostProcessOutcome::Failed => post_process_failed = true,
+            PostProcessOutcome::Failed(detail) => {
+                post_process_failure = Some(PostProcessFailure { detail })
+            }
             PostProcessOutcome::Done(processed_text) => {
                 post_process_prompt_tokens = processed_text.prompt_tokens;
                 post_process_completion_tokens = processed_text.completion_tokens;
@@ -582,7 +594,7 @@ pub(crate) async fn process_transcription_output(
         final_text,
         post_processed_text,
         post_process_prompt,
-        post_process_failed,
+        post_process_failure,
         post_process_duration_ms,
         post_process_prompt_tokens,
         post_process_completion_tokens,
@@ -605,9 +617,8 @@ impl ShortcutAction for TranscribeAction {
         let uses_local_stt = settings.stt_backend == SttBackend::Local;
         let kickoff_started = Instant::now();
         let selected_model = settings.selected_model.clone();
-        let load_started = uses_local_stt
-            && !selected_model.is_empty()
-            && tm.initiate_model_load(true);
+        let load_started =
+            uses_local_stt && !selected_model.is_empty() && tm.initiate_model_load(true);
         let rm_clone = Arc::clone(&rm);
         std::thread::spawn(move || {
             if let Err(e) = rm_clone.preload_vad() {
@@ -895,11 +906,7 @@ impl ShortcutAction for TranscribeAction {
 
                                 let Some(result) = complete_unless_cancelled(
                                     crate::stt_client::transcribe_openrouter(
-                                        &provider,
-                                        api_key,
-                                        &model,
-                                        &samples,
-                                        language,
+                                        &provider, api_key, &model, &samples, language,
                                     ),
                                     || rm.was_cancelled_since(cancel_generation),
                                 )
@@ -931,8 +938,7 @@ impl ShortcutAction for TranscribeAction {
                         tm.transcribe_recording(samples)
                             .map_err(|err| err.to_string())
                     };
-                    let transcription_duration_ms =
-                        transcription_time.elapsed().as_millis() as i64;
+                    let transcription_duration_ms = transcription_time.elapsed().as_millis() as i64;
 
                     // Await WAV save and verify
                     let wav_saved = match wav_handle.await {
@@ -1002,9 +1008,10 @@ impl ShortcutAction for TranscribeAction {
                                 return;
                             }
 
-                            // Save to history if WAV was saved
+                            let jobs = ah.state::<Arc<TranscriptionJobManager>>();
+                            jobs.set_tray_retry(None);
                             if wav_saved {
-                                if let Err(err) = hm.save_entry(
+                                match hm.save_entry(
                                     file_name,
                                     transcription,
                                     post_process,
@@ -1013,7 +1020,8 @@ impl ShortcutAction for TranscribeAction {
                                     language,
                                     HistoryEntryStats {
                                         transcription_duration_ms: Some(transcription_duration_ms),
-                                        post_process_duration_ms: processed.post_process_duration_ms,
+                                        post_process_duration_ms: processed
+                                            .post_process_duration_ms,
                                         post_process_prompt_tokens: processed
                                             .post_process_prompt_tokens,
                                         post_process_completion_tokens: processed
@@ -1022,7 +1030,13 @@ impl ShortcutAction for TranscribeAction {
                                             .post_process_total_tokens,
                                     },
                                 ) {
-                                    error!("Failed to save history entry: {}", err);
+                                    Ok(entry) if processed.post_process_failure.is_some() => jobs
+                                        .set_tray_retry(Some(TrayRetry {
+                                            entry_id: entry.id,
+                                            stage: RetryStage::PostProcess,
+                                        })),
+                                    Ok(_) => {}
+                                    Err(err) => error!("Failed to save history entry: {}", err),
                                 }
                             }
 
@@ -1054,7 +1068,7 @@ impl ShortcutAction for TranscribeAction {
                                 }
                                 let ah_clone = ah.clone();
                                 let paste_time = Instant::now();
-                                let post_process_failed = processed.post_process_failed;
+                                let post_process_failure = processed.post_process_failure;
                                 let rm_for_paste = Arc::clone(&rm);
                                 // Taken before the paste thread exists, and so
                                 // before the next session can start.
@@ -1091,12 +1105,14 @@ impl ShortcutAction for TranscribeAction {
                                                             NoticeSource::Dictation,
                                                         );
                                                     }
-                                                    let notice = post_process_failed.then(|| {
-                                                        Notice::new(
-                                                            NoticeCode::PostProcessFailed,
-                                                            NoticeSource::Dictation,
-                                                        )
-                                                    });
+                                                    let notice =
+                                                        post_process_failure.map(|failure| {
+                                                            Notice::new(
+                                                                NoticeCode::PostProcessFailed,
+                                                                NoticeSource::Dictation,
+                                                            )
+                                                            .with_detail(failure.detail)
+                                                        });
                                                     (TranscriptionOutcome::Typed, notice)
                                                 }
                                                 Ok(utils::PasteOutcome::Blocked) => (
@@ -1175,8 +1191,10 @@ impl ShortcutAction for TranscribeAction {
                                 .with_detail(err.to_string()),
                             );
                             // Save entry with empty text so user can retry
+                            let jobs = ah.state::<Arc<TranscriptionJobManager>>();
+                            jobs.set_tray_retry(None);
                             if wav_saved {
-                                if let Err(save_err) = hm.save_entry(
+                                match hm.save_entry(
                                     file_name,
                                     String::new(),
                                     post_process,
@@ -1184,13 +1202,17 @@ impl ShortcutAction for TranscribeAction {
                                     None,
                                     None,
                                     HistoryEntryStats {
-                                        transcription_duration_ms: Some(
-                                            transcription_duration_ms,
-                                        ),
+                                        transcription_duration_ms: Some(transcription_duration_ms),
                                         ..Default::default()
                                     },
                                 ) {
-                                    error!("Failed to save failed history entry: {}", save_err);
+                                    Ok(entry) => jobs.set_tray_retry(Some(TrayRetry {
+                                        entry_id: entry.id,
+                                        stage: RetryStage::Transcription,
+                                    })),
+                                    Err(save_err) => {
+                                        error!("Failed to save failed history entry: {}", save_err)
+                                    }
                                 }
                             }
                             set_tray_state(&ah, TrayIconState::Idle);
@@ -1318,22 +1340,109 @@ mod tests {
         settings
     }
 
-    /// Answers one chat completion request with `body`, and returns its URL.
     fn serve_once(body: &'static str) -> String {
+        serve_responses(vec![("200 OK", body)])
+    }
+
+    fn serve_responses(responses: Vec<(&'static str, &'static str)>) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut request = [0; 8192];
-            let _ = stream.read(&mut request);
-            let response = format!(
-                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
-                body.len(),
-                body
-            );
-            stream.write_all(response.as_bytes()).unwrap();
+            for (status, body) in responses {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = [0; 8192];
+                let _ = stream.read(&mut request);
+                if status.is_empty() {
+                    continue; // Lost connection before any response.
+                }
+                let response = format!(
+                    "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                stream.write_all(response.as_bytes()).unwrap();
+            }
         });
         format!("http://{address}")
+    }
+
+    #[tokio::test]
+    async fn remote_transcription_recovers_after_disconnect_and_rate_limit() {
+        let mut provider = crate::stt_settings::default_stt_providers().remove(0);
+        provider.base_url = serve_responses(vec![
+            ("", ""),
+            (
+                "429 Too Many Requests",
+                r#"{"error":{"metadata":{"retry_after_seconds":0}}}"#,
+            ),
+            ("200 OK", r#"{"text":"recovered"}"#),
+        ]);
+        let text = crate::stt_client::transcribe_openrouter(
+            &provider,
+            "test-key".into(),
+            "test-model",
+            &[0.1, 0.2],
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(text, "recovered");
+    }
+
+    fn structured_settings(url: &str) -> AppSettings {
+        let mut settings = post_process_settings(url);
+        settings
+            .post_process_providers
+            .iter_mut()
+            .find(|p| p.id == settings.post_process_provider_id)
+            .unwrap()
+            .supports_structured_output = true;
+        settings
+    }
+
+    #[test]
+    fn expired_key_is_reported_without_legacy_retry_or_metadata() {
+        let url = serve_responses(vec![(
+            "401 Unauthorized",
+            r#"{"error":{"message":"API key expired.","metadata":{"secret":"private"}}}"#,
+        )]);
+        assert_eq!(
+            run_post_process(&structured_settings(&url), "hello"),
+            PostProcessOutcome::Failed(Some("401 Unauthorized: API key expired.".into()))
+        );
+    }
+
+    #[test]
+    fn rate_limit_exhaustion_does_not_restart_in_legacy_mode() {
+        let url = serve_responses(vec![("429 Too Many Requests\r\nRetry-After: 0", "{}"); 3]);
+        assert_eq!(
+            run_post_process(&structured_settings(&url), "hello"),
+            PostProcessOutcome::Failed(Some("429 Too Many Requests".into()))
+        );
+    }
+
+    #[test]
+    fn long_quota_reset_is_left_for_manual_retry() {
+        let url = serve_responses(vec![("429 Too Many Requests\r\nRetry-After: 120", "{}")]);
+        assert_eq!(
+            run_post_process(&structured_settings(&url), "hello"),
+            PostProcessOutcome::Failed(Some("429 Too Many Requests".into()))
+        );
+    }
+
+    #[test]
+    fn rejected_schema_still_falls_back_and_retries_transient_errors() {
+        let url = serve_responses(vec![
+            ("422 Unprocessable Entity", "{}"),
+            ("503 Service Unavailable\r\nRetry-After: 0", "{}"),
+            (
+                "200 OK",
+                r#"{"choices":[{"message":{"content":"polished"}}]}"#,
+            ),
+        ]);
+        assert_eq!(
+            run_post_process(&structured_settings(&url), "hello"),
+            PostProcessOutcome::Done(PostProcessResult::with_usage("polished".to_string(), None))
+        );
     }
 
     fn run_post_process(settings: &AppSettings, transcription: &str) -> PostProcessOutcome {
@@ -1352,7 +1461,7 @@ mod tests {
         settings.post_process_models.clear();
         assert_eq!(
             run_post_process(&settings, "hello"),
-            PostProcessOutcome::Failed
+            PostProcessOutcome::Failed(None)
         );
     }
 
@@ -1361,10 +1470,7 @@ mod tests {
         let url = serve_once(r#"{"choices":[{"message":{"content":"polished"}}]}"#);
         assert_eq!(
             run_post_process(&post_process_settings(&url), "hello"),
-            PostProcessOutcome::Done(PostProcessResult::with_usage(
-                "polished".to_string(),
-                None,
-            ))
+            PostProcessOutcome::Done(PostProcessResult::with_usage("polished".to_string(), None,))
         );
     }
 
@@ -1373,7 +1479,7 @@ mod tests {
         let url = serve_once(r#"{"choices":[]}"#);
         assert_eq!(
             run_post_process(&post_process_settings(&url), "hello"),
-            PostProcessOutcome::Failed
+            PostProcessOutcome::Failed(None)
         );
     }
 

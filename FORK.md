@@ -97,3 +97,9 @@ Keep one section per fork commit, oldest first, in the order shown by `git log -
 **What** — The Nix package declares SQLite as a build dependency.
 
 **Why** — Database support must build in isolation without relying on host libraries.
+
+## Retry failed dictations
+
+**What** — Handy retries temporary provider failures twice, respects short provider delays and shows the reason for post-processing failures. The tray can retry the failed step of the latest saved dictation and copy the result.
+
+**Why** — A rate limit or lost connection should not cost a recording. Retrying just post-processing avoids sending the audio again after a key is renewed.

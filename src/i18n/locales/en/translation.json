@@ -2,6 +2,8 @@
   "tray": {
     "settings": "Settings...",
     "checkUpdates": "Check for Updates...",
+    "retryTranscription": "Retry Transcription and Copy",
+    "retryPostProcess": "Retry Post-Processing and Copy",
     "copyLastTranscript": "Copy Last Transcript",
     "unloadModel": "Unload Model",
     "model": "Model",

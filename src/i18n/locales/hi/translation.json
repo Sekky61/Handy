@@ -2,6 +2,8 @@
   "tray": {
     "settings": "सेटिंग...",
     "checkUpdates": "अपडेट जांचें...",
+    "retryTranscription": "फिर से लिप्यंतरण करें और कॉपी करें",
+    "retryPostProcess": "पोस्ट-प्रोसेसिंग फिर से करें और कॉपी करें",
     "copyLastTranscript": "पिछला ट्रांसक्रिप्ट कॉपी करें",
     "unloadModel": "मॉडल अनलोड करें",
     "model": "मॉडल",

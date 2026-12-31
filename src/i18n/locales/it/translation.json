@@ -2,6 +2,8 @@
   "tray": {
     "settings": "Impostazioni...",
     "checkUpdates": "Verifica aggiornamenti...",
+    "retryTranscription": "Riprova la trascrizione e copia",
+    "retryPostProcess": "Riprova la post-elaborazione e copia",
     "copyLastTranscript": "Copia l'ultima trascrizione",
     "unloadModel": "Rilascia modello",
     "model": "Modello",

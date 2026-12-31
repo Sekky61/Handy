@@ -127,24 +127,14 @@ pub async fn transcribe_openrouter(
     debug!("Sending OpenRouter STT request to: {}", url);
 
     let client = create_client(&api_key)?;
-    let response = client
-        .post(&url)
-        .json(&request_body)
-        .send()
-        .await
-        .map_err(|e| format!("HTTP request failed: {}", e))?;
-
-    let status = response.status();
-    if !status.is_success() {
-        let error_text = response
-            .text()
-            .await
-            .unwrap_or_else(|_| "Failed to read error response".to_string());
-        return Err(format!(
-            "STT request failed with status {}: {}",
-            status, error_text
-        ));
-    }
+    let response = crate::provider_request::send(
+        client
+            .post(&url)
+            .timeout(std::time::Duration::from_secs(60))
+            .json(&request_body),
+    )
+    .await
+    .map_err(|error| error.detail)?;
 
     let parsed: TranscriptionResponse = response
         .json()

@@ -2,6 +2,8 @@
   "tray": {
     "settings": "Настройки...",
     "checkUpdates": "Проверить обновления...",
+    "retryTranscription": "Повторить расшифровку и скопировать",
+    "retryPostProcess": "Повторить постобработку и скопировать",
     "copyLastTranscript": "Скопировать последнюю транскрипцию",
     "unloadModel": "Выгрузить модель",
     "model": "Модель",

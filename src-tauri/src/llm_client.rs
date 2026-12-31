@@ -1,3 +1,4 @@
+use crate::provider_request::{send, RequestError};
 use crate::settings::{PostProcessApiFormat, PostProcessProvider};
 use log::{debug, error, info};
 use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE, REFERER, USER_AGENT};
@@ -382,7 +383,7 @@ fn sanitized_url_for_log(url: &str) -> String {
         .unwrap_or_else(|_| "<invalid URL>".to_string())
 }
 
-fn report_reqwest_error(context: &str, error: &reqwest::Error) -> String {
+pub(crate) fn report_reqwest_error(context: &str, error: &reqwest::Error) -> String {
     let kinds = reqwest_error_kinds(error);
     let url = error
         .url()
@@ -431,7 +432,8 @@ pub async fn send_chat_completion(
 
     Ok(
         send_chat_completion_with_usage(provider, api_key, model, prompt, disable_reasoning)
-            .await?
+            .await
+            .map_err(|e| e.detail)?
             .content,
     )
 }
@@ -442,7 +444,7 @@ pub async fn send_chat_completion_with_usage(
     model: &str,
     prompt: String,
     disable_reasoning: bool,
-) -> Result<ChatCompletionResult, String> {
+) -> Result<ChatCompletionResult, RequestError> {
     if provider.api_format == PostProcessApiFormat::Anthropic {
         return Ok(ChatCompletionResult {
             content: send_anthropic_message(provider, api_key, model, prompt).await?,
@@ -492,7 +494,8 @@ pub async fn send_chat_completion_with_schema(
         json_schema,
         disable_reasoning,
     )
-    .await?
+    .await
+    .map_err(|e| e.detail)?
     .content)
 }
 
@@ -504,7 +507,7 @@ pub async fn send_chat_completion_with_schema_and_usage(
     system_prompt: Option<String>,
     json_schema: Option<Value>,
     disable_reasoning: bool,
-) -> Result<ChatCompletionResult, String> {
+) -> Result<ChatCompletionResult, RequestError> {
     let base_url = provider.base_url.trim_end_matches('/');
     let url = format!("{}/chat/completions", base_url);
 
@@ -557,68 +560,16 @@ pub async fn send_chat_completion_with_schema_and_usage(
         reasoning,
     };
 
-    let mut response = client
-        .post(&url)
-        .json(&request_body)
-        .send()
-        .await
-        .map_err(|e| report_reqwest_error("HTTP request failed", &e))?;
-    let mut status = response.status();
-    debug!(
-        "Chat completion response received with status {} over {:?} from {}",
-        status,
-        response.version(),
-        sanitized_url(response.url())
-    );
-
-    // A 400/422 on a request carrying reasoning-disable fields is almost always
-    // the endpoint rejecting those fields — retry once without them.
-    if !status.is_success()
-        && matches!(status.as_u16(), 400 | 422)
-        && !request_body.reasoning.is_empty()
-    {
-        let error_text = response.text().await.unwrap_or_else(|e| {
-            report_reqwest_error("Failed to read reasoning rejection response", &e)
-        });
-        info!(
-            "Endpoint rejected request with reasoning disabled (status {}): {}. Retrying without reasoning fields",
-            status, error_text
-        );
-
-        request_body.reasoning = ReasoningParams::default();
-        response = client
-            .post(&url)
-            .json(&request_body)
-            .send()
-            .await
-            .map_err(|e| report_reqwest_error("HTTP retry failed", &e))?;
-        status = response.status();
-        debug!(
-            "Chat completion retry response received with status {} over {:?} from {}",
-            status,
-            response.version(),
-            sanitized_url(response.url())
-        );
-
-        if status.is_success() {
-            info!(
-                "Retry without reasoning fields succeeded; '{}' (model '{}') will skip them from now on",
-                sanitized_url_for_log(base_url), model
-            );
+    let response = match send(client.post(&url).json(&request_body)).await {
+        Err(err) if err.format_rejected() && !request_body.reasoning.is_empty() => {
+            info!("Endpoint rejected reasoning fields. Retrying without them");
+            request_body.reasoning = ReasoningParams::default();
+            let response = send(client.post(&url).json(&request_body)).await?;
             remember_rejection(key);
+            response
         }
-    }
-
-    if !status.is_success() {
-        let error_text = response
-            .text()
-            .await
-            .unwrap_or_else(|e| report_reqwest_error("Failed to read API error response", &e));
-        return Err(format!(
-            "API request failed with status {}: {}",
-            status, error_text
-        ));
-    }
+        result => result?,
+    };
 
     let completion: ChatCompletionResponse = response
         .json()
@@ -637,7 +588,11 @@ pub async fn send_chat_completion_with_schema_and_usage(
     // it would silently drop the end of the dictation (or, for structured
     // output, paste unparseable JSON).
     if choice.finish_reason.as_deref() == Some("length") {
-        return Err("Response was truncated at the provider's output token limit".to_string());
+        return Err(
+            "Response was truncated at the provider's output token limit"
+                .to_string()
+                .into(),
+        );
     }
 
     Ok(ChatCompletionResult {
@@ -673,30 +628,13 @@ async fn send_anthropic_message(
         }],
     };
 
-    let response = create_client(provider, &api_key)?
-        .post(&url)
-        .json(&request_body)
-        .send()
-        .await
-        .map_err(|e| report_reqwest_error("HTTP request failed", &e))?;
-    let status = response.status();
-    debug!(
-        "Anthropic Messages response received with status {} over {:?} from {}",
-        status,
-        response.version(),
-        sanitized_url(response.url())
-    );
-
-    if !status.is_success() {
-        let error_text = response
-            .text()
-            .await
-            .unwrap_or_else(|e| report_reqwest_error("Failed to read API error response", &e));
-        return Err(format!(
-            "API request failed with status {}: {}",
-            status, error_text
-        ));
-    }
+    let response = send(
+        create_client(provider, &api_key)?
+            .post(&url)
+            .json(&request_body),
+    )
+    .await
+    .map_err(|err| err.detail)?;
 
     let message: AnthropicMessagesResponse = response
         .json()

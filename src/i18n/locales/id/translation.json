@@ -2,6 +2,8 @@
   "tray": {
     "settings": "Pengaturan...",
     "checkUpdates": "Periksa Pembaruan...",
+    "retryTranscription": "Coba lagi transkripsi dan salin",
+    "retryPostProcess": "Ulangi pascapemrosesan dan salin",
     "copyLastTranscript": "Salin Transkripsi Terakhir",
     "unloadModel": "Keluarkan Model dari Memori",
     "model": "Model",

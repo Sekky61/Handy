@@ -58,7 +58,9 @@ pub async fn delete_history_entry(
     history_manager
         .delete_entry(id)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    jobs.forget_deleted_entry(id);
+    Ok(())
 }
 
 /// Queues the entry to be transcribed again with the current model. Its

@@ -2,6 +2,8 @@
   "tray": {
     "settings": "Nastavení...",
     "checkUpdates": "Zkontrolovat aktualizace...",
+    "retryTranscription": "Zopakovat přepis a zkopírovat výsledek",
+    "retryPostProcess": "Zopakovat následné zpracování a zkopírovat výsledek",
     "copyLastTranscript": "Zkopírovat poslední přepis",
     "unloadModel": "Uvolnit model",
     "model": "Model",

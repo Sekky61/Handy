@@ -2,6 +2,8 @@
   "tray": {
     "settings": "Կարգավորումներ…",
     "checkUpdates": "Ստուգել թարմացումները…",
+    "retryTranscription": "Կրկին տառադարձել և պատճենել",
+    "retryPostProcess": "Կրկնել հետմշակումը և պատճենել",
     "copyLastTranscript": "Պատճենել վերջին տառադարձումը",
     "unloadModel": "Բեռնաթափել մոդելը",
     "model": "Մոդել",

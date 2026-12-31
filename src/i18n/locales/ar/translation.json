@@ -2,6 +2,8 @@
   "tray": {
     "settings": "الإعدادات...",
     "checkUpdates": "التحقق من وجود تحديثات...",
+    "retryTranscription": "إعادة محاولة النسخ والنسخ إلى الحافظة",
+    "retryPostProcess": "إعادة المعالجة اللاحقة والنسخ إلى الحافظة",
     "copyLastTranscript": "نسخ آخر نص تم تفريغه",
     "unloadModel": "تفريغ النموذج",
     "model": "النموذج",

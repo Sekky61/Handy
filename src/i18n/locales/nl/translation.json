@@ -2,6 +2,8 @@
   "tray": {
     "settings": "Instellingen...",
     "checkUpdates": "Controleren op updates...",
+    "retryTranscription": "Opnieuw transcriberen en kopiëren",
+    "retryPostProcess": "Nabewerking opnieuw proberen en kopiëren",
     "copyLastTranscript": "Laatste transcriptie kopiëren",
     "unloadModel": "Model ontladen",
     "model": "Model",

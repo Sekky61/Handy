@@ -2,6 +2,8 @@
   "tray": {
     "settings": "Ustawienia...",
     "checkUpdates": "Sprawdź aktualizacje...",
+    "retryTranscription": "Ponów transkrypcję i skopiuj",
+    "retryPostProcess": "Ponów przetwarzanie końcowe i skopiuj",
     "copyLastTranscript": "Kopiuj ostatnią transkrypcję",
     "unloadModel": "Zwolnij model",
     "model": "Model",

@@ -23,6 +23,7 @@
 use crate::managers::history::{HistoryEntry, HistoryManager};
 use crate::managers::model::{ModelInfo, ModelManager};
 use crate::managers::transcription::TranscriptionManager;
+use crate::managers::transcription_jobs::{RetryStage, TranscriptionJobManager, TrayRetry};
 use crate::notices::{self, NoticeCode};
 use crate::settings;
 use crate::tray_i18n::get_tray_translations;
@@ -64,6 +65,7 @@ struct MenuInputs {
     secure_input: bool,
     /// The notice to show as a menu line.
     notice: Option<NoticeCode>,
+    retry: Option<TrayRetry>,
     model_loaded: bool,
     selected_model: String,
     /// `(id, name)` of downloaded models, sorted by name.
@@ -388,6 +390,7 @@ fn compute_desired(app: &AppHandle, icon_state: TrayIconState) -> TrayDesired {
             models_locked,
             secure_input,
             notice: notice.map(|notice| notice.code),
+            retry: app.state::<Arc<TranscriptionJobManager>>().tray_retry(),
             model_loaded,
             selected_model: settings.selected_model,
             downloaded_models,
@@ -781,6 +784,21 @@ fn build_menu(app: &AppHandle, inputs: &MenuInputs) -> tauri::Result<(Menu<tauri
         menu.insert(&notice_item, position)?;
         position += 1;
     }
+    if let Some(retry) = inputs.retry {
+        let label = match retry.stage {
+            RetryStage::Transcription => &strings.retry_transcription,
+            RetryStage::PostProcess => &strings.retry_post_process,
+        };
+        let item = MenuItem::with_id(
+            app,
+            format!("retry_dictation:{}", retry.entry_id),
+            label,
+            !inputs.busy && !inputs.models_locked,
+            None::<&str>,
+        )?;
+        menu.insert(&item, position)?;
+        position += 1;
+    }
     if position > 2 {
         menu.insert(&separator()?, position)?;
     }
@@ -1058,6 +1076,7 @@ mod tests {
             models_locked: false,
             secure_input: false,
             notice: None,
+            retry: None,
             model_loaded: true,
             selected_model: "small".to_string(),
             downloaded_models: vec![("small".to_string(), "Small".to_string())],

@@ -2,6 +2,8 @@
   "tray": {
     "settings": "Beállítások...",
     "checkUpdates": "Frissítések keresése...",
+    "retryTranscription": "Átírás újra és másolás",
+    "retryPostProcess": "Utófeldolgozás újra és másolás",
     "copyLastTranscript": "Utolsó átirat másolása",
     "unloadModel": "Modell eltávolítása a memóriából",
     "model": "Modell",

@@ -2,6 +2,8 @@
   "tray": {
     "settings": "設定…",
     "checkUpdates": "アップデートを確認…",
+    "retryTranscription": "文字起こしを再試行してコピー",
+    "retryPostProcess": "後処理を再試行してコピー",
     "copyLastTranscript": "最新の文字起こしをコピー",
     "unloadModel": "モデルをアンロード",
     "model": "モデル",

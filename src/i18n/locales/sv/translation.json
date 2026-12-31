@@ -2,6 +2,8 @@
   "tray": {
     "settings": "Inställningar...",
     "checkUpdates": "Sök efter uppdateringar...",
+    "retryTranscription": "Försök transkribera igen och kopiera",
+    "retryPostProcess": "Försök efterbehandla igen och kopiera",
     "copyLastTranscript": "Kopiera senaste transkriptionen",
     "unloadModel": "Avlasta modell",
     "model": "Modell",
